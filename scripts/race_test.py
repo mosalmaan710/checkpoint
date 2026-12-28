@@ -15,9 +15,9 @@ def worker(name: str, unsafe: bool) -> None:
     claim = queue.claim_unsafe if unsafe else queue.claim_safe
     with connect() as conn:
         while (task := claim(conn, name)) is not None:
-            task_id, payload = task
+            task_id, payload, attempt = task
             time.sleep(0.005)               # pretend to do some work
-            queue.complete(conn, task_id, name)
+            queue.complete(conn, task_id, name, attempt)
 
 
 def main() -> None:
