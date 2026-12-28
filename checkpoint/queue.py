@@ -1,4 +1,4 @@
-"""A task queue stored in Postgres, with leases."""
+"""A task queue stored in Postgres, with leases and heartbeats."""
 import time
 
 from psycopg.types.json import Jsonb
@@ -88,6 +88,22 @@ def complete(conn, task_id: int, worker: str, attempt: int) -> bool:
     )
     conn.commit()
     return accepted
+
+
+def extend_lease(conn, task_id: int, attempt: int, lease_seconds: float = LEASE_SECONDS) -> bool:
+    """Heartbeat: "I am still alive, move my deadline forward".
+
+    Returns False if the task is no longer ours (our ticket is old, or it was put back).
+    """
+    cur = conn.execute(
+        """
+        UPDATE tasks SET lease_expires_at = now() + make_interval(secs => %s)
+        WHERE id = %s AND status = 'running' AND attempts = %s
+        """,
+        (lease_seconds, task_id, attempt),
+    )
+    conn.commit()
+    return cur.rowcount == 1
 
 
 def reap_expired(conn) -> list[int]:
