@@ -1,4 +1,4 @@
--- Day 4 schema: a task queue with leases, plus runs and their saved steps.
+-- Day 5 schema: a task queue with leases, plus runs (which can now fail) and their saved steps.
 DROP TABLE IF EXISTS steps;
 DROP TABLE IF EXISTS runs;
 DROP TABLE IF EXISTS processed;
@@ -29,17 +29,18 @@ CREATE TABLE processed (
     at        TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
--- NEW: one row for every workflow run
+-- one row for every workflow run
 CREATE TABLE runs (
     id           BIGSERIAL   PRIMARY KEY,
     workflow     TEXT        NOT NULL,                    -- which workflow, e.g. 'report'
     input        JSONB       NOT NULL,                    -- what it was started with
-    status       TEXT        NOT NULL DEFAULT 'running',  -- running | done
+    status       TEXT        NOT NULL DEFAULT 'running',  -- running | done | failed
     output       JSONB,                                   -- the final result
+    error        TEXT,                                    -- NEW: why the run failed
     created_at   TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
--- NEW: the journal. One row for every FINISHED step of a run
+-- the journal. One row for every FINISHED step of a run
 CREATE TABLE steps (
     run_id       BIGINT      NOT NULL REFERENCES runs (id),
     step_no      INT         NOT NULL,                    -- 1, 2, 3 ... in the order they ran

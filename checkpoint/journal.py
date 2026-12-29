@@ -21,13 +21,13 @@ def start_run(conn, workflow: str, input: dict) -> int:
 
 
 def load_run(conn, run_id: int):
-    """Returns (workflow, input, status, saved) where saved = {step_no: result}."""
+    """Returns (workflow, input, status, saved) where saved = {step_no: (name, result)}."""
     workflow, input, status = conn.execute(
         "SELECT workflow, input, status FROM runs WHERE id = %s", (run_id,)
     ).fetchone()
-    rows = conn.execute("SELECT step_no, result FROM steps WHERE run_id = %s", (run_id,)).fetchall()
+    rows = conn.execute("SELECT step_no, name, result FROM steps WHERE run_id = %s", (run_id,)).fetchall()
     conn.commit()
-    return workflow, input, status, dict(rows)
+    return workflow, input, status, {no: (name, result) for no, name, result in rows}
 
 
 def _check_ticket(conn, task_id: int, attempt: int) -> None:
@@ -59,4 +59,11 @@ def finish_run(conn, task_id: int, attempt: int, run_id: int, output) -> None:
     """Mark the whole run as done and save its final result."""
     _check_ticket(conn, task_id, attempt)
     conn.execute("UPDATE runs SET status = 'done', output = %s WHERE id = %s", (Jsonb(output), run_id))
+    conn.commit()
+
+
+def fail_run(conn, task_id: int, attempt: int, run_id: int, error: str) -> None:
+    """Mark the run as failed and save the reason, so a human can look at it."""
+    _check_ticket(conn, task_id, attempt)
+    conn.execute("UPDATE runs SET status = 'failed', error = %s WHERE id = %s", (error, run_id))
     conn.commit()
